@@ -1,0 +1,62 @@
+# Overcoming the difference in slots (mem) and bytes (PC)
+
+Why we write imem[pc[9:2]] and dmem[alu_result[9:2]].
+
+## 1. An array is a row of numbered slots
+`reg [31:0] imem [0:255];` makes 256 slots, numbered 0 to 255, each holding 32 bits. `imem[2]` means "the contents of slot 2". **The number in the brackets must be a slot number.**
+
+## 2. RISC-V numbers bytes, not slots
+A byte is 8 bits, so one 32-bit slot holds **4 bytes**. RISC-V gives every byte its own address, because programs also work with single bytes, such as text characters. So each slot covers four addresses:
+
+| Slot | Byte addresses inside it | Instruction in `imem` |
+|---|---|---|
+| 0 | **0**, 1, 2, 3 | `addi x1, x0, 5` |
+| 1 | **4**, 5, 6, 7 | `addi x2, x0, 10` |
+| 2 | **8**, 9, 10, 11 | `add x3, x1, x2` |
+| 3 | **12**, 13, 14, 15 | `sub x4, x2, x1` |
+
+That's why `pc` goes up by 4: the next instruction starts 4 bytes later.
+
+## 3. The two numbers don't match
+When `pc` is 8, you want the third instruction, which is in slot **2**. But `imem[pc]` would mean `imem[8]`, which is the wrong slot. You need to convert:
+
+> slot number = byte address / 4
+
+## 4. Dividing by 4 means dropping two bits
+In decimal, removing the last digit divides by 10. In binary, removing the last bit divides by 2, so removing **two** bits divides by 4:
+
+| Byte address | In binary | Without the last two bits | Slot |
+|---|---|---|---|
+| 4 | `0100` | `01` | 1 |
+| 8 | `1000` | `10` | 2 |
+| 12 | `1100` | `11` | 3 |
+
+## 5. What `[9:2]` means
+The bits of a number are counted from the right, starting at 0. Here are the lowest 10 bits of `pc` when it is 8:
+
+| Bit | 9 | 8 | 7 | 6 | 5 | 4 | 3 | 2 | 1 | 0 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Value | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 |
+
+`pc[9:2]` means "take only bits 9 down to 2", which is `00000010` = **2**.
+
+- **It starts at 2** to leave out bits 1 and 0. That's the division by 4.
+- **It ends at 9** because that gives 8 bits, and 8 bits can count exactly 0 to 255, one number per slot.
+
+No calculation happens in hardware. It just connects those 8 wires and leaves the others out.
+
+## 6. `dmem` is the same idea
+Only the source of the byte address differs:
+
+| | Byte address comes from | Slot number |
+|---|---|---|
+| `imem` | `pc` | `pc[9:2]` |
+| `dmem` | `alu_result`, such as 0 + 256 | `alu_result[9:2]` |
+
+So read `dmem[alu_result[9:2]]` from the inside out:
+1. `alu_result` is the byte address: 256.
+2. `[9:2]` turns it into a slot number: 64.
+3. `dmem[64]` is that slot.
+
+## Try one
+`pc` is **20**, which is `10100` in binary. What is `pc[9:2]`, and which instruction in `program.hex` is that? Remember that the first line is slot 0.

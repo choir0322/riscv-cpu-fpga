@@ -1,0 +1,5 @@
+# Compiled simulations (rebuilt from the .v files)
+*_test
+
+# Editor swap files
+*.sw[a-p]
